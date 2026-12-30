@@ -1,0 +1,44 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "!newData.exists() || (newData.hasChildren(['name', 'online', 'lastSeen']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 16 && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber())"
+      }
+    },
+    "matchmaking": {
+      "waiting": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'name', 'roomCode', 'createdAt']) && newData.child('uid').isString() && newData.child('uid').val() == auth.uid && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 16 && newData.child('roomCode').isString() && newData.child('roomCode').val().matches(/^[0-9]{4}$/) && newData.child('createdAt').isNumber())"
+      }
+    },
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && $code.matches(/^[0-9]{4}$/)",
+        ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && ( !data.exists() || data.child('players/X/uid').val() == auth.uid || data.child('players/O/uid').val() == auth.uid || (!data.child('players/O').exists() && newData.child('players/O/uid').val() == auth.uid) )",
+        ".validate": "!newData.exists() || (newData.hasChildren(['code', 'mode', 'status', 'players', 'board', 'turn', 'scores', 'rematch', 'createdAt', 'updatedAt']) && newData.child('code').isString() && newData.child('code').val() == $code && (newData.child('mode').val() == 'private' || newData.child('mode').val() == 'random') && (newData.child('status').val() == 'waiting' || newData.child('status').val() == 'playing' || newData.child('status').val() == 'finished') && newData.child('board').isString() && newData.child('board').val().matches(/^[-XO]{9}$/) && (newData.child('turn').val() == 'X' || newData.child('turn').val() == 'O') && (!newData.child('winner').exists() || newData.child('winner').val() == 'X' || newData.child('winner').val() == 'O' || newData.child('winner').val() == 'draw') && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber())",
+        "players": {
+          "X": {
+            ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'name', 'online', 'lastSeen']) && newData.child('uid').isString() && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 16 && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber())"
+          },
+          "O": {
+            ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'name', 'online', 'lastSeen']) && newData.child('uid').isString() && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 16 && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber())"
+          }
+        },
+        "scores": {
+          ".validate": "newData.hasChildren(['X', 'O', 'draws']) && newData.child('X').isNumber() && newData.child('X').val() >= 0 && newData.child('O').isNumber() && newData.child('O').val() >= 0 && newData.child('draws').isNumber() && newData.child('draws').val() >= 0"
+        },
+        "rematch": {
+          ".validate": "newData.hasChildren(['X', 'O']) && newData.child('X').isBoolean() && newData.child('O').isBoolean()"
+        },
+        "winningLine": {
+          ".validate": "!newData.exists() || (newData.child('0').isNumber() && newData.child('0').val() >= 0 && newData.child('0').val() <= 8 && newData.child('1').isNumber() && newData.child('1').val() >= 0 && newData.child('1').val() <= 8 && newData.child('2').isNumber() && newData.child('2').val() >= 0 && newData.child('2').val() <= 8)"
+        }
+      }
+    }
+  }
+}
