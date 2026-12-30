@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Check, Copy, X } from 'lucide-react';
+import { Check, Copy, Link2, X } from 'lucide-react';
 import { MarkX, MarkO } from './MarkIcons';
+import { shareOrCopyInviteLink } from '../lib/shareInvite';
 
 interface WaitingViewProps {
   mode: 'matchmaking' | 'private';
   roomCode: string;
+  acceptedOpponentName?: string | null;
   onCancel: () => void;
   onCopySuccess: () => void;
   cancelling: boolean;
@@ -13,20 +15,21 @@ interface WaitingViewProps {
 export const WaitingView: React.FC<WaitingViewProps> = ({
   mode,
   roomCode,
+  acceptedOpponentName = null,
   onCancel,
   onCopySuccess,
   cancelling,
 }) => {
-  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
-  const handleCopy = async () => {
+  const handleCopyCode = async () => {
     try {
       await navigator.clipboard.writeText(roomCode);
-      setCopied(true);
+      setCopiedCode(true);
       onCopySuccess();
-      window.setTimeout(() => setCopied(false), 1800);
+      window.setTimeout(() => setCopiedCode(false), 1800);
     } catch {
-      // Fallback for restricted clipboard contexts
       const textarea = document.createElement('textarea');
       textarea.value = roomCode;
       textarea.style.position = 'fixed';
@@ -36,13 +39,22 @@ export const WaitingView: React.FC<WaitingViewProps> = ({
       textarea.select();
       try {
         document.execCommand('copy');
-        setCopied(true);
+        setCopiedCode(true);
         onCopySuccess();
-        window.setTimeout(() => setCopied(false), 1800);
+        window.setTimeout(() => setCopiedCode(false), 1800);
       } catch {
-        // Silently ignore
+        // Ignore copy fallback failure
       }
       document.body.removeChild(textarea);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    const result = await shareOrCopyInviteLink(roomCode);
+    if (result === 'copied' || result === 'shared') {
+      setCopiedLink(true);
+      onCopySuccess();
+      window.setTimeout(() => setCopiedLink(false), 1800);
     }
   };
 
@@ -75,6 +87,23 @@ export const WaitingView: React.FC<WaitingViewProps> = ({
             <p className="mt-5 text-xs font-mono tabular-nums text-slate-400">
               Room {roomCode} · You play X
             </p>
+            <button
+              type="button"
+              onClick={() => void handleCopyLink()}
+              className="mt-4 w-full min-h-[44px] px-4 rounded-xl glass-tile text-xs font-semibold text-cyan-200 hover:text-white hover:border-cyan-300/40 transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+                  <span>Invite link copied</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="w-4 h-4" aria-hidden="true" />
+                  <span>Copy invite link</span>
+                </>
+              )}
+            </button>
           </>
         ) : (
           <>
@@ -82,10 +111,14 @@ export const WaitingView: React.FC<WaitingViewProps> = ({
               <MarkX className="w-7 h-7" />
             </div>
             <h2 className="font-[var(--font-display)] text-2xl font-bold tracking-tight text-white">
-              Waiting for opponent
+              {acceptedOpponentName
+                ? `Starting with ${acceptedOpponentName}…`
+                : 'Waiting for opponent'}
             </h2>
             <p className="mt-2 text-sm text-slate-300">
-              Share this 4-digit code with a friend to start the game.
+              {acceptedOpponentName
+                ? 'Waiting for your opponent to connect to the room.'
+                : 'Share this 4-digit code or invite link with a friend to start the game.'}
             </p>
 
             <div className="my-6 py-5 px-4 rounded-2xl bg-slate-950/55 border border-white/12">
@@ -98,23 +131,43 @@ export const WaitingView: React.FC<WaitingViewProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="w-full min-h-[48px] px-5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 text-sm font-bold hover:from-cyan-300 hover:to-sky-300 active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 mb-3"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-4 h-4" aria-hidden="true" />
-                  <span>Code copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4" aria-hidden="true" />
-                  <span>Copy code</span>
-                </>
-              )}
-            </button>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => void handleCopyCode()}
+                className="w-full min-h-[48px] px-5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 text-sm font-bold hover:from-cyan-300 hover:to-sky-300 active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                    <span>Code copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" aria-hidden="true" />
+                    <span>Copy code</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyLink()}
+                className="w-full min-h-[48px] px-5 rounded-xl glass-tile text-sm font-semibold text-cyan-200 hover:text-white hover:border-cyan-300/40 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+                    <span>Invite link copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="w-4 h-4" aria-hidden="true" />
+                    <span>Copy invite link</span>
+                  </>
+                )}
+              </button>
+            </div>
           </>
         )}
 

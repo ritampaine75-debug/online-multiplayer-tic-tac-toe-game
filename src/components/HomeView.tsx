@@ -1,35 +1,70 @@
 import React, { useState } from 'react';
 import { ArrowRight, KeyRound, Pencil, Plus, Shuffle, Loader2 } from 'lucide-react';
+import {
+  MatchRequest,
+  OnlinePlayerEntry,
+  RankedLeaderboardEntry,
+} from '../types/game';
 import { MarkX, MarkO } from './MarkIcons';
+import { OnlinePlayersPanel } from './OnlinePlayersPanel';
+import { LeaderboardPanel } from './LeaderboardPanel';
+import { OutgoingRequestBanner } from './MatchRequestBanner';
 
 interface HomeViewProps {
   username: string;
+  myUid: string | null;
   isConnected: boolean;
   busyAction: 'random' | 'create' | 'join' | null;
   error: string | null;
+  notice: string | null;
+  onlinePlayers: OnlinePlayerEntry[];
+  leaderboardEntries: RankedLeaderboardEntry[];
+  leaderboardLoading: boolean;
+  outgoingRequest: MatchRequest | null;
+  outgoingSecondsLeft: number;
+  sendingRequestToUid: string | null;
+  cancellingRequest: boolean;
+  hasIncomingPending: boolean;
   onClearError: () => void;
+  onClearNotice: () => void;
   onEditUsername: () => void;
   onFindRandom: () => void;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
+  onChallengePlayer: (player: OnlinePlayerEntry) => void;
+  onCancelOutgoingRequest: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
   username,
+  myUid,
   isConnected,
   busyAction,
   error,
+  notice,
+  onlinePlayers,
+  leaderboardEntries,
+  leaderboardLoading,
+  outgoingRequest,
+  outgoingSecondsLeft,
+  sendingRequestToUid,
+  cancellingRequest,
+  hasIncomingPending,
   onClearError,
+  onClearNotice,
   onEditUsername,
   onFindRandom,
   onCreateRoom,
   onJoinRoom,
+  onChallengePlayer,
+  onCancelOutgoingRequest,
 }) => {
   const [roomCode, setRoomCode] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
   const displayedError = localError || error;
-  const isBusy = busyAction !== null;
+  const hasPendingChallenge = outgoingRequest !== null || sendingRequestToUid !== null || hasIncomingPending;
+  const isBusy = busyAction !== null || hasPendingChallenge;
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,15 +79,46 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   return (
-    <main className="w-full max-w-5xl mx-auto flex-1 flex flex-col justify-center px-4 sm:px-6 py-6 sm:py-10">
+    <main className="w-full max-w-5xl mx-auto flex-1 flex flex-col justify-center px-4 sm:px-6 py-6 sm:py-8 gap-8">
+      {/* Outgoing challenge waiting banner */}
+      {outgoingRequest && (
+        <OutgoingRequestBanner
+          request={outgoingRequest}
+          secondsLeft={outgoingSecondsLeft}
+          cancelling={cancellingRequest}
+          onCancel={onCancelOutgoingRequest}
+        />
+      )}
+
+      {/* Info notice (e.g. challenge declined / expired) */}
+      {notice && !displayedError && (
+        <div
+          role="status"
+          className="rounded-2xl px-4 py-3 bg-indigo-500/15 border border-indigo-300/35 text-sm text-indigo-100 flex items-center justify-between gap-3 animate-panel-enter"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={onClearNotice}
+            className="text-xs font-semibold text-indigo-200 hover:text-white underline whitespace-nowrap cursor-pointer min-h-[36px] px-1"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
         {/* Left column: Hero intro + current player identity */}
         <section className="lg:col-span-6 space-y-6 animate-panel-enter">
           <div className="inline-flex items-center gap-3">
-            <span className="w-2.5 h-2.5 rounded-full shrink-0" aria-hidden="true"
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              aria-hidden="true"
               style={{
                 backgroundColor: isConnected ? '#34d399' : '#fbbf24',
-                boxShadow: isConnected ? '0 0 10px rgba(52,211,153,0.7)' : '0 0 10px rgba(251,191,36,0.7)',
+                boxShadow: isConnected
+                  ? '0 0 10px rgba(52,211,153,0.7)'
+                  : '0 0 10px rgba(251,191,36,0.7)',
               }}
             />
             <span className="text-sm text-slate-300">
@@ -65,7 +131,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </h2>
 
           <p className="text-base text-slate-300 leading-relaxed max-w-md">
-            Challenge a random online opponent or share a 4-digit room code with a friend. Every move syncs instantly in real time.
+            Challenge a random online opponent, invite a friend with a link or 4-digit code, or pick someone live from the lobby below.
           </p>
 
           {/* Compact player identity row */}
@@ -172,7 +238,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <span>Create room</span>
                 </h3>
                 <p className="text-sm text-slate-300">
-                  Generate a private 4-digit code to invite a friend.
+                  Generate a private 4-digit code or shareable invite link.
                 </p>
               </div>
               <div className="w-11 h-11 rounded-2xl glass-tile text-rose-300 flex items-center justify-center shrink-0 group-hover:border-rose-300/40 group-hover:text-rose-200 transition-colors">
@@ -229,6 +295,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </form>
           </div>
         </section>
+      </div>
+
+      {/* Bottom 2-column live panels: Online players & Leaderboard */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-panel-enter">
+        <div className="lg:col-span-6">
+          <OnlinePlayersPanel
+            players={onlinePlayers}
+            canSendRequest={isConnected && !isBusy}
+            sendingToUid={sendingRequestToUid}
+            onChallenge={onChallengePlayer}
+          />
+        </div>
+        <div className="lg:col-span-6">
+          <LeaderboardPanel
+            entries={leaderboardEntries}
+            myUid={myUid}
+            loading={leaderboardLoading}
+          />
+        </div>
       </div>
     </main>
   );

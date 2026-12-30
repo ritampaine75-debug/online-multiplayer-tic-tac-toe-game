@@ -4,6 +4,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Link2,
   Loader2,
   LogOut,
   RotateCcw,
@@ -16,6 +17,7 @@ import {
   isPlayerActuallyOnline,
   normalizeBoard,
 } from '../lib/gameLogic';
+import { shareOrCopyInviteLink } from '../lib/shareInvite';
 import { MarkO, MarkX, SymbolBadge } from './MarkIcons';
 
 interface BoardCellProps {
@@ -113,6 +115,7 @@ export const GameView: React.FC<GameViewProps> = memo(({
   const [showOverlay, setShowOverlay] = useState(false);
   const [overlayDismissed, setOverlayDismissed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const oppRole: PlayerSymbol = myRole === 'X' ? 'O' : 'X';
   const playerX = room.players?.X ?? null;
@@ -176,6 +179,15 @@ export const GameView: React.FC<GameViewProps> = memo(({
     }
   };
 
+  const handleCopyInviteLink = async () => {
+    const result = await shareOrCopyInviteLink(room.code);
+    if (result === 'copied' || result === 'shared') {
+      setCopiedLink(true);
+      onCopySuccess();
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    }
+  };
+
   const handleLeaveClick = () => {
     if (room.status === 'playing' && !opponentLeft) {
       setConfirmLeaveOpen(true);
@@ -222,24 +234,45 @@ export const GameView: React.FC<GameViewProps> = memo(({
 
   return (
     <main className="w-full max-w-2xl mx-auto flex-1 flex flex-col justify-center px-4 sm:px-6 py-4 sm:py-6 gap-4 animate-panel-enter">
-      {/* Compact room bar: room code + leave button */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={handleCopyCode}
-          aria-label={`Copy room code ${room.code}`}
-          className="glass-tile min-h-[44px] px-3.5 rounded-xl flex items-center gap-2 text-xs sm:text-sm text-slate-300 hover:text-white hover:border-white/25 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-        >
-          <span>Room</span>
-          <span className="font-mono tabular-nums font-bold text-white tracking-widest">
-            {room.code}
-          </span>
-          {copied ? (
-            <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
-          ) : (
-            <Copy className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-          )}
-        </button>
+      {/* Compact room bar: room code + invite link + leave button */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCopyCode}
+            aria-label={`Copy room code ${room.code}`}
+            className="glass-tile min-h-[44px] px-3.5 rounded-xl flex items-center gap-2 text-xs sm:text-sm text-slate-300 hover:text-white hover:border-white/25 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <span>Room</span>
+            <span className="font-mono tabular-nums font-bold text-white tracking-widest">
+              {room.code}
+            </span>
+            {copied ? (
+              <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+            ) : (
+              <Copy className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyInviteLink()}
+            aria-label="Copy invite link"
+            className="glass-tile min-h-[44px] px-3 rounded-xl flex items-center gap-1.5 text-xs sm:text-sm font-medium text-cyan-200 hover:text-white hover:border-cyan-300/40 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 whitespace-nowrap"
+          >
+            {copiedLink ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                <span className="hidden sm:inline">Link copied</span>
+              </>
+            ) : (
+              <>
+                <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Copy invite link</span>
+              </>
+            )}
+          </button>
+        </div>
 
         <button
           type="button"
