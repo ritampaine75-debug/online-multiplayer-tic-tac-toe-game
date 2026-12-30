@@ -1,0 +1,140 @@
+import { CellValue, PlayerSymbol, RoomPlayer, WinResult } from '../types/game';
+
+export const EMPTY_BOARD = '---------';
+export const MATCHMAKING_STALE_MS = 60_000;
+export const PRESENCE_STALE_MS = 48_000;
+export const HEARTBEAT_INTERVAL_MS = 18_000;
+
+export const WINNING_LINES: ReadonlyArray<[number, number, number]> = [
+  [0, 1, 2],
+  [3, 4, 5],
+  [6, 7, 8],
+  [0, 3, 6],
+  [1, 4, 7],
+  [2, 5, 8],
+  [0, 4, 8],
+  [2, 4, 6],
+];
+
+export function checkWinner(board: string): WinResult {
+  for (const line of WINNING_LINES) {
+    const [a, b, c] = line;
+    const cell = board[a];
+    if ((cell === 'X' || cell === 'O') && cell === board[b] && cell === board[c]) {
+      return {
+        winner: cell,
+        winningLine: [a, b, c],
+      };
+    }
+  }
+  if (!board.includes('-')) {
+    return {
+      winner: 'draw',
+      winningLine: null,
+    };
+  }
+  return {
+    winner: null,
+    winningLine: null,
+  };
+}
+
+export function normalizeBoard(board: string | undefined): CellValue[] {
+  const safe = typeof board === 'string' && board.length === 9 ? board : EMPTY_BOARD;
+  return safe.split('').map((ch) => (ch === 'X' || ch === 'O' ? ch : '-'));
+}
+
+export function setBoardCell(board: string, index: number, symbol: PlayerSymbol): string {
+  const chars = (board.length === 9 ? board : EMPTY_BOARD).split('');
+  chars[index] = symbol;
+  return chars.join('');
+}
+
+export function generateRoomCode(): string {
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return String(num);
+}
+
+export function isValidRoomCode(code: string): boolean {
+  return /^[0-9]{4}$/.test(code);
+}
+
+export function validateUsername(raw: string): { valid: boolean; cleaned: string; error?: string } {
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  if (!cleaned) {
+    return { valid: false, cleaned, error: 'Please enter a username.' };
+  }
+  if (cleaned.length > 16) {
+    return { valid: false, cleaned, error: 'Username must be 16 characters or fewer.' };
+  }
+  return { valid: true, cleaned };
+}
+
+export function getNextStarter(scores: { X: number; O: number; draws: number }): PlayerSymbol {
+  const totalRounds = (scores.X || 0) + (scores.O || 0) + (scores.draws || 0);
+  return totalRounds % 2 === 0 ? 'X' : 'O';
+}
+
+export function isPlayerActuallyOnline(
+  player: RoomPlayer | null | undefined,
+  serverNow: number
+): boolean {
+  if (!player) return false;
+  if (!player.online) return false;
+  if (typeof player.lastSeen !== 'number') return false;
+  return serverNow - player.lastSeen < PRESENCE_STALE_MS;
+}
+
+export function formatFirebaseError(err: unknown): string {
+  if (!err || typeof err !== 'object') {
+    return 'Something went wrong. Please try again.';
+  }
+  const maybeErr = err as { code?: string; message?: string };
+  const code = (maybeErr.code || '').toUpperCase();
+  const message = maybeErr.message || '';
+
+  if (code.includes('PERMISSION_DENIED') || message.toLowerCase().includes('permission_denied') || message.toLowerCase().includes('permission denied')) {
+    return 'PERMISSION_DENIED: Access denied by Firebase database rules. Please check published rules and try again.';
+  }
+  if (code.includes('NETWORK') || message.toLowerCase().includes('network')) {
+    return 'Network connection lost. Check your internet and retry.';
+  }
+  if (code.includes('OPERATION-NOT-ALLOWED') || code.includes('ADMIN-RESTRICTED')) {
+    return 'Anonymous sign-in is not enabled on this Firebase project.';
+  }
+  if (code.includes('DISCONNECTED')) {
+    return 'Disconnected from server. Reconnecting…';
+  }
+  return code ? `${code}: ${message || 'Connection error. Please try again.'}` : message || 'Connection error. Please try again.';
+}
+
+/**
+ * Coordinates (in a 300x300 SVG viewBox) for drawing the winning line through cell centers.
+ */
+export function getWinningLineCoords(line: [number, number, number]): {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+} {
+  const cellCenter = (idx: number) => {
+    const col = idx % 3;
+    const row = Math.floor(idx / 3);
+    return {
+      x: col * 100 + 50,
+      y: row * 100 + 50,
+    };
+  };
+  const start = cellCenter(line[0]);
+  const end = cellCenter(line[2]);
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const pad = 16;
+  return {
+    x1: start.x - (dx / len) * pad,
+    y1: start.y - (dy / len) * pad,
+    x2: end.x + (dx / len) * pad,
+    y2: end.y + (dy / len) * pad,
+  };
+}
