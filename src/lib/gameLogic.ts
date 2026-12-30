@@ -1,10 +1,18 @@
-import { CellValue, PlayerSymbol, RoomPlayer, WinResult } from '../types/game';
+import {
+  CellValue,
+  OnlinePlayerEntry,
+  PlayerSymbol,
+  PresenceRecord,
+  PresenceStatus,
+  RoomPlayer,
+  WinResult,
+} from '../types/game';
 
 export const EMPTY_BOARD = '---------';
 export const MATCHMAKING_STALE_MS = 60_000;
 export const MATCH_REQUEST_TTL_MS = 60_000;
-export const PRESENCE_STALE_MS = 48_000;
-export const HEARTBEAT_INTERVAL_MS = 18_000;
+export const PRESENCE_STALE_MS = 45_000;
+export const HEARTBEAT_INTERVAL_MS = 15_000;
 
 export function buildInviteUrl(roomCode: string): string {
   if (typeof window === 'undefined') return `?room=${roomCode}`;
@@ -139,6 +147,39 @@ export function isPlayerActuallyOnline(
   if (!player.online) return false;
   if (typeof player.lastSeen !== 'number') return false;
   return serverNow - player.lastSeen < PRESENCE_STALE_MS;
+}
+
+export function filterOnlinePlayers(
+  rawPresenceMap: Record<string, PresenceRecord | null | undefined> | null | undefined,
+  myUid: string | null | undefined,
+  serverNow: number,
+  staleMs: number = PRESENCE_STALE_MS
+): OnlinePlayerEntry[] {
+  if (!rawPresenceMap || !myUid) return [];
+  const list: OnlinePlayerEntry[] = [];
+  for (const [playerUid, rec] of Object.entries(rawPresenceMap)) {
+    if (!rec || playerUid === myUid) continue;
+    if (rec.online !== true) continue;
+    if (typeof rec.lastSeen !== 'number' || serverNow - rec.lastSeen >= staleMs) {
+      continue;
+    }
+    if (!rec.name || typeof rec.name !== 'string') continue;
+    const status: PresenceStatus =
+      rec.status === 'in-game' || rec.status === 'searching' ? rec.status : 'lobby';
+    list.push({
+      uid: playerUid,
+      name: rec.name,
+      online: true,
+      lastSeen: rec.lastSeen,
+      status,
+    });
+  }
+  const order: Record<PresenceStatus, number> = { lobby: 0, searching: 1, 'in-game': 2 };
+  list.sort((a, b) => {
+    if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
+    return a.name.localeCompare(b.name);
+  });
+  return list;
 }
 
 export function formatFirebaseError(err: unknown): string {

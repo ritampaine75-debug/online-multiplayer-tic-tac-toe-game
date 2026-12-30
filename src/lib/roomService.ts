@@ -23,6 +23,7 @@ import {
   isValidRoomCode,
   MATCHMAKING_STALE_MS,
   MATCH_REQUEST_TTL_MS,
+  PRESENCE_STALE_MS,
   setBoardCell,
 } from './gameLogic';
 import {
@@ -834,6 +835,22 @@ export async function sendMatchRequest(
     throw new RoomActionError('You cannot challenge yourself.');
   }
   try {
+    const targetSnap = await get(ref(db, `presence/${toUid}`));
+    if (!targetSnap.exists()) {
+      throw new RoomActionError(`${toName} is no longer online.`);
+    }
+    const targetPresence = targetSnap.val() as PresenceRecord;
+    const isFreshOnline =
+      targetPresence.online === true &&
+      typeof targetPresence.lastSeen === 'number' &&
+      serverNow - targetPresence.lastSeen < PRESENCE_STALE_MS;
+    if (!isFreshOnline) {
+      throw new RoomActionError(`${toName} appears to be offline.`);
+    }
+    if (targetPresence.status && targetPresence.status !== 'lobby') {
+      throw new RoomActionError(`${toName} is currently busy in another game or queue.`);
+    }
+
     const inboxRef = ref(db, `matchRequests/${toUid}`);
     const newReqRef = push(inboxRef);
     const reqId = newReqRef.key;
