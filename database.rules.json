@@ -3,10 +3,27 @@
     ".read": false,
     ".write": false,
     "presence": {
+      ".read": "auth != null",
       "$uid": {
-        ".read": "auth != null",
         ".write": "auth != null && auth.uid == $uid",
-        ".validate": "!newData.exists() || (newData.hasChildren(['name', 'online', 'lastSeen']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 16 && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber())"
+        ".validate": "!newData.exists() || (newData.hasChildren(['name', 'online', 'lastSeen']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 16 && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber() && (!newData.child('uid').exists() || newData.child('uid').val() == $uid) && (!newData.child('status').exists() || newData.child('status').val() == 'lobby' || newData.child('status').val() == 'searching' || newData.child('status').val() == 'in-game'))"
+      }
+    },
+    "leaderboard": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "!newData.exists() || (newData.hasChildren(['name', 'wins', 'losses', 'draws', 'updatedAt', 'lastGameId']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 16 && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('losses').isNumber() && newData.child('losses').val() >= 0 && newData.child('draws').isNumber() && newData.child('draws').val() >= 0 && newData.child('updatedAt').isNumber() && newData.child('lastGameId').isString())"
+      }
+    },
+    "matchRequests": {
+      "$toUid": {
+        ".read": "auth != null && auth.uid == $toUid",
+        "$reqId": {
+          ".read": "auth != null && (auth.uid == $toUid || data.child('fromUid').val() == auth.uid)",
+          ".write": "auth != null && (auth.uid == $toUid || (!data.exists() && newData.child('fromUid').val() == auth.uid) || data.child('fromUid').val() == auth.uid)",
+          ".validate": "!newData.exists() || (newData.hasChildren(['fromUid', 'fromName', 'toUid', 'toName', 'status', 'createdAt', 'expiresAt']) && newData.child('fromUid').isString() && newData.child('fromName').isString() && newData.child('fromName').val().length >= 1 && newData.child('fromName').val().length <= 16 && newData.child('toUid').isString() && newData.child('toUid').val() == $toUid && newData.child('toName').isString() && newData.child('toName').val().length >= 1 && newData.child('toName').val().length <= 16 && (newData.child('status').val() == 'pending' || newData.child('status').val() == 'accepted' || newData.child('status').val() == 'declined' || newData.child('status').val() == 'cancelled') && (!newData.child('roomCode').exists() || newData.child('roomCode').val().matches(/^[0-9]{4}$/)) && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber())"
+        }
       }
     },
     "matchmaking": {

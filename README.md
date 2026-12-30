@@ -12,6 +12,9 @@ A dark glassmorphism online multiplayer Tic Tac Toe web game powered by **Fireba
 ## Features
 
 - **Real-time online multiplayer** synced instantaneously via Firebase Realtime Database (`onValue` + atomic `runTransaction` updates).
+- **Shareable invite links (`?room=CODE`)** with one-tap share/copy (`navigator.share` with clipboard fallback) and automatic room join after sign-in/username setup.
+- **Online players & match requests** listing real online players from `presence` with live status (`lobby` / `searching` / `in-game`), challenge requests, countdown expiry, cancel, decline, and atomic accept-to-start flow.
+- **Live leaderboard** tracking each player's wins, losses, and draws in `leaderboard/{uid}` with once-per-round `lastGameId` protection, top 10 ranking (`#1` gold, `#2` silver, `#3` bronze), and a pinned current-player row outside the top 10.
 - **Random matchmaking** queue (`matchmaking/waiting`) with stale-slot cleanup and automatic host detection.
 - **Private 4-digit rooms** with collision retry, one-tap copy, and clear error states for invalid, full, offline, or self-owned rooms.
 - **First-time username onboarding** persisted in `localStorage` (1–16 characters) and editable from the home screen.
@@ -47,10 +50,11 @@ A dark glassmorphism online multiplayer Tic Tac Toe web game powered by **Fireba
 1. **Set a username** (1–16 characters) on your first visit. It is saved automatically in your browser.
 2. **Choose a mode**:
    - **Find random player**: Joins an open waiting opponent immediately or creates a matchmaking room and waits until a real player connects.
-   - **Create room**: Generates a unique 4-digit room code you can copy and share. You play as **X**.
-   - **Join room**: Enter a friend's 4-digit room code to join as **O**.
+   - **Create room**: Generates a unique 4-digit room code and a shareable `?room=CODE` invite link. You play as **X**.
+   - **Join room / Invite link**: Enter a friend's 4-digit room code or open their `?room=CODE` link to auto-join as **O** (or rejoin your own seat).
+   - **Online players / Challenge**: Send a live match request to any player marked **In lobby**. They receive an Accept/Decline prompt with a 60-second timer; the match starts only after they accept.
 3. **Play in real time**: Moves are committed atomically via Firebase transactions. Both players see turns, online/offline indicators, scoreboard updates, and the winning line highlight without refreshing.
-4. **Rematch or leave**: When a round ends, both players can accept **Rematch** to reset the board with alternating starters (keeping scores), or **Leave room** to notify the opponent and clean up.
+4. **Leaderboard & rematch**: Every finished round updates each player's `leaderboard/{uid}` record once (guarded by `lastGameId`). Accept **Rematch** to alternate starters while keeping scores, or **Leave room** to notify the opponent and clean up.
 
 ---
 
@@ -138,18 +142,22 @@ The client Firebase configuration inside `src/lib/firebase.ts` is the standard *
     ├── types/
     │   └── game.ts            # RTDB schema & UI TypeScript types
     ├── lib/
-    │   ├── firebase.ts        # Firebase App, Auth, and RTDB setup
-    │   ├── gameLogic.ts       # Win/draw detection, validation, presence helpers
-    │   ├── roomService.ts     # Primed transactions, matchmaking, room lifecycle
-    │   ├── sound.ts           # WebAudio sound synthesizer
-    │   └── storage.ts         # localStorage helpers (username & sound toggle)
+    │   ├── firebase.ts           # Firebase App, Auth, and RTDB setup
+    │   ├── gameLogic.ts          # Win/draw detection, ranking, invite URL & validation
+    │   ├── roomService.ts        # Primed transactions, rooms, leaderboard & match requests
+    │   ├── shareInvite.ts        # Web Share API + clipboard invite link helper
+    │   ├── sound.ts              # WebAudio sound synthesizer
+    │   └── storage.ts            # localStorage helpers (username & sound toggle)
     └── components/
-        ├── GameView.tsx       # Live board, memoized cells, scoreboard, rematch
-        ├── HomeView.tsx       # Lobby actions (random, create, join)
-        ├── MarkIcons.tsx      # Memoized neon SVG X/O marks and badges
-        ├── TopHeader.tsx      # Wordmark and sound toggle
-        ├── UsernameGate.tsx   # First-time username gate & edit modal
-        └── WaitingView.tsx    # Matchmaking search & private room code card
+        ├── GameView.tsx          # Live board, memoized cells, invite link, rematch
+        ├── HomeView.tsx          # Lobby actions, online players & leaderboard
+        ├── LeaderboardPanel.tsx  # Live top 10 leaderboard + pinned player rank
+        ├── MarkIcons.tsx         # Memoized neon SVG X/O marks and badges
+        ├── MatchRequestBanner.tsx# Incoming challenge modal & outgoing status banner
+        ├── OnlinePlayersPanel.tsx# Live presence list with Challenge buttons
+        ├── TopHeader.tsx         # Wordmark and sound toggle
+        ├── UsernameGate.tsx      # First-time username gate & edit modal
+        └── WaitingView.tsx       # Matchmaking search, code & invite link card
 ```
 
 ---
@@ -158,7 +166,9 @@ The client Firebase configuration inside `src/lib/firebase.ts` is the standard *
 
 `database.rules.json` enforces authenticated-only access across the exact Realtime Database schema:
 
-- **`presence/{uid}`**: Readable by authenticated users; writable only by its owner (`auth.uid == $uid`); validates `name` (1–16 chars), `online` (boolean), and `lastSeen` (number).
+- **`presence` / `presence/{uid}`**: Readable by authenticated users (for listing online players); writable only by its owner (`auth.uid == $uid`); validates `name` (1–16 chars), `online` (boolean), `lastSeen` (number), optional `uid` matching `$uid`, and optional `status` (`"lobby" | "searching" | "in-game"`).
+- **`leaderboard/{uid}`**: Readable by authenticated users; writable only by its owner (`auth.uid == $uid`); validates `name` (1–16 chars), non-negative `wins`, `losses`, `draws`, numeric `updatedAt`, and string `lastGameId`.
+- **`matchRequests/{toUid}/{reqId}`**: Recipient can read inbox (`auth.uid == $toUid`); sender can read their own request (`data.fromUid == auth.uid`); sender/recipient can write; validates `fromUid`, `fromName`, `toUid`, `toName`, `status` (`"pending" | "accepted" | "declined" | "cancelled"`), optional 4-digit `roomCode`, `createdAt`, and `expiresAt`.
 - **`matchmaking/waiting`**: Readable and writable by authenticated users; validates `uid == auth.uid`, `name` (1–16 chars), 4-digit `roomCode`, and numeric `createdAt`.
 - **`rooms/{4-digit-code}`**: Readable by authenticated users; writable only when creating a non-existent room, when the writer is a current participant (`players/X/uid` or `players/O/uid`), or when joining as `O` into a room without `O`. Validates `code`, `mode`, `status`, 9-character `board` (`^[-XO]{9}$`), `turn`, `winner`, `winningLine`, `scores`, `rematch`, and timestamps.
 
