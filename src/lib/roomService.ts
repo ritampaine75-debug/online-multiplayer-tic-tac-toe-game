@@ -3,6 +3,7 @@ import {
   get,
   onDisconnect,
   onValue,
+  push,
   ref,
   remove,
   runTransaction,
@@ -21,12 +22,16 @@ import {
   isPlayerActuallyOnline,
   isValidRoomCode,
   MATCHMAKING_STALE_MS,
+  MATCH_REQUEST_TTL_MS,
   setBoardCell,
 } from './gameLogic';
 import {
+  LeaderboardRecord,
   MatchmakingWaiting,
+  MatchRequest,
   PlayerSymbol,
   PresenceRecord,
+  PresenceStatus,
   RoomData,
   RoomMode,
 } from '../types/game';
@@ -101,28 +106,42 @@ function buildInitialRoom(
 }
 
 /**
- * Sets presence/{uid} online and registers onDisconnect to mark offline.
+ * Sets presence/{uid} online (including uid & status) and registers onDisconnect to mark offline.
  */
-export async function syncPresenceOnline(uid: string, name: string): Promise<void> {
+export async function syncPresenceOnline(
+  uid: string,
+  name: string,
+  status: PresenceStatus = 'lobby'
+): Promise<void> {
   const presenceRef = ref(db, `presence/${uid}`);
   await onDisconnect(presenceRef).set({
+    uid,
     name,
     online: false,
     lastSeen: serverTimestamp(),
+    status: 'lobby',
   });
   await set(presenceRef, {
+    uid,
     name,
     online: true,
     lastSeen: serverTimestamp(),
+    status,
   });
 }
 
-export async function updatePresenceHeartbeat(uid: string, name: string): Promise<void> {
+export async function updatePresenceHeartbeat(
+  uid: string,
+  name: string,
+  status: PresenceStatus = 'lobby'
+): Promise<void> {
   const presenceRef = ref(db, `presence/${uid}`);
   await update(presenceRef, {
+    uid,
     name,
     online: true,
     lastSeen: serverTimestamp(),
+    status,
   });
 }
 
@@ -289,8 +308,9 @@ export async function joinRoomByCode(
   uid: string,
   name: string,
   rawCode: string,
-  serverNow: number
-): Promise<{ roomCode: string; role: PlayerSymbol; mode: RoomMode }> {
+  serverNow: number,
+  options?: { allowRejoinOwnSeat?: boolean }
+): Promise<{ roomCode: string; role: PlayerSymbol; mode: RoomMode; roomStatus: RoomData['status'] }> {
   const code = rawCode.trim();
   if (!isValidRoomCode(code)) {
     throw new RoomActionError('Enter a valid 4-digit room code.');
@@ -307,6 +327,24 @@ export async function joinRoomByCode(
     const existing = snap.val() as RoomData;
     const playerX = existing.players?.X;
     const playerO = existing.players?.O;
+    const mode: RoomMode = existing.mode === 'random' ? 'random' : 'private';
+
+    if (options?.allowRejoinOwnSeat) {
+      if (playerX?.uid === uid) {
+        await syncRoomPlayerPresence(code, 'X', uid, name, {
+          isWaitingHost: existing.status === 'waiting',
+          isRandomWaiting: existing.status === 'waiting' && mode === 'random',
+        });
+        return { roomCode: code, role: 'X', mode, roomStatus: existing.status };
+      }
+      if (playerO?.uid === uid) {
+        await syncRoomPlayerPresence(code, 'O', uid, name, {
+          isWaitingHost: false,
+          isRandomWaiting: false,
+        });
+        return { roomCode: code, role: 'O', mode, roomStatus: existing.status };
+      }
+    }
 
     if (playerX?.uid === uid) {
       throw new RoomActionError('You cannot join your own room.');
@@ -372,8 +410,7 @@ export async function joinRoomByCode(
       isRandomWaiting: false,
     });
 
-    const mode: RoomMode = existing.mode === 'random' ? 'random' : 'private';
-    return { roomCode: code, role: 'O', mode };
+    return { roomCode: code, role: 'O', mode, roomStatus: 'playing' };
   } catch (err) {
     console.error('[joinRoomByCode] Error:', err);
     if (err instanceof RoomActionError) throw err;
@@ -745,3 +782,202 @@ export async function leaveRoom(
     };
   }).catch((e) => console.error('[leaveRoom] room cleanup error:', e));
 }
+
+/**
+ * Transactionally updates ONLY the current player's own leaderboard/{uid} entry,
+ * guarded by lastGameId so a finished round is never double-counted.
+ */
+export async function recordLeaderboardResult(
+  uid: string,
+  name: string,
+  outcome: 'win' | 'loss' | 'draw',
+  gameId: string,
+  serverNow: number
+): Promise<boolean> {
+  const lbRef = ref(db, `leaderboard/${uid}`);
+  try {
+    const tx = await runPrimedTransaction<LeaderboardRecord>(lbRef, (current) => {
+      if (current && current.lastGameId === gameId) {
+        return undefined; // Already recorded this finished round
+      }
+      const prevWins = current?.wins ?? 0;
+      const prevLosses = current?.losses ?? 0;
+      const prevDraws = current?.draws ?? 0;
+      return {
+        name,
+        wins: prevWins + (outcome === 'win' ? 1 : 0),
+        losses: prevLosses + (outcome === 'loss' ? 1 : 0),
+        draws: prevDraws + (outcome === 'draw' ? 1 : 0),
+        updatedAt: serverNow,
+        lastGameId: gameId,
+      };
+    });
+    return tx.committed;
+  } catch (err) {
+    console.error('[recordLeaderboardResult] Error:', err);
+    return false;
+  }
+}
+
+/**
+ * Sends a real-time match request to another online player.
+ * Registers onDisconnect cleanup while pending so closed tabs never leave stale requests.
+ */
+export async function sendMatchRequest(
+  fromUid: string,
+  fromName: string,
+  toUid: string,
+  toName: string,
+  serverNow: number
+): Promise<MatchRequest> {
+  if (fromUid === toUid) {
+    throw new RoomActionError('You cannot challenge yourself.');
+  }
+  try {
+    const inboxRef = ref(db, `matchRequests/${toUid}`);
+    const newReqRef = push(inboxRef);
+    const reqId = newReqRef.key;
+    if (!reqId) {
+      throw new RoomActionError('Could not create challenge request.');
+    }
+
+    const payload = {
+      fromUid,
+      fromName,
+      toUid,
+      toName,
+      status: 'pending' as const,
+      createdAt: serverNow,
+      expiresAt: serverNow + MATCH_REQUEST_TTL_MS,
+    };
+
+    await set(newReqRef, payload);
+    await onDisconnect(newReqRef).remove().catch(() => {});
+
+    return {
+      id: reqId,
+      ...payload,
+      roomCode: null,
+    };
+  } catch (err) {
+    console.error('[sendMatchRequest] Error:', err);
+    if (err instanceof RoomActionError) throw err;
+    throw new RoomActionError(formatFirebaseError(err));
+  }
+}
+
+export async function cancelMatchRequest(
+  toUid: string,
+  reqId: string,
+  fromUid: string
+): Promise<void> {
+  const reqRef = ref(db, `matchRequests/${toUid}/${reqId}`);
+  await onDisconnect(reqRef).cancel().catch(() => {});
+  await runPrimedTransaction<Omit<MatchRequest, 'id'>>(reqRef, (current) => {
+    if (!current || current.fromUid !== fromUid) return undefined;
+    if (current.status !== 'pending') return undefined;
+    return {
+      ...current,
+      status: 'cancelled' as const,
+    };
+  }).catch((e) => console.error('[cancelMatchRequest] update error:', e));
+  await remove(reqRef).catch(() => {});
+}
+
+export async function declineMatchRequest(toUid: string, reqId: string): Promise<void> {
+  const reqRef = ref(db, `matchRequests/${toUid}/${reqId}`);
+  await runPrimedTransaction<Omit<MatchRequest, 'id'>>(reqRef, (current) => {
+    if (!current || current.status !== 'pending') return undefined;
+    return {
+      ...current,
+      status: 'declined' as const,
+    };
+  }).catch((e) => console.error('[declineMatchRequest] error:', e));
+  // Keep briefly so sender receives "declined" state, then clean up
+  window.setTimeout(() => {
+    void remove(reqRef).catch(() => {});
+  }, 4000);
+}
+
+/**
+ * Recipient accepts an incoming match request:
+ * 1. Atomically verify request is still pending & not expired.
+ * 2. Create a private room as X (host).
+ * 3. Write status: "accepted" + roomCode to the request node so sender auto-joins as O.
+ */
+export async function acceptMatchRequest(
+  toUid: string,
+  toName: string,
+  reqId: string,
+  serverNow: number
+): Promise<{ roomCode: string; role: PlayerSymbol; mode: RoomMode }> {
+  const reqRef = ref(db, `matchRequests/${toUid}/${reqId}`);
+  try {
+    const snap = await get(reqRef);
+    if (!snap.exists()) {
+      throw new RoomActionError('Challenge request is no longer available.');
+    }
+    const existing = snap.val() as Omit<MatchRequest, 'id'>;
+    if (existing.status !== 'pending') {
+      throw new RoomActionError('This challenge was already handled or cancelled.');
+    }
+    if (existing.expiresAt <= serverNow) {
+      await remove(reqRef).catch(() => {});
+      throw new RoomActionError('This challenge has expired.');
+    }
+
+    // Create the room first as host X
+    const roomCode = await createUniqueRoom(toUid, toName, 'private', serverNow);
+
+    // Atomically mark request accepted with the new roomCode (prevents double-accept / accepting cancelled)
+    let abortMsg: string | null = null;
+    const tx = await runPrimedTransaction<Omit<MatchRequest, 'id'>>(reqRef, (current) => {
+      abortMsg = null;
+      if (!current) {
+        abortMsg = 'Challenge was cancelled by the opponent.';
+        return undefined;
+      }
+      if (current.status !== 'pending') {
+        abortMsg = 'This challenge was already handled or cancelled.';
+        return undefined;
+      }
+      if (current.expiresAt <= serverNow) {
+        abortMsg = 'This challenge has expired.';
+        return undefined;
+      }
+      return {
+        ...current,
+        status: 'accepted' as const,
+        roomCode,
+      };
+    });
+
+    if (!tx.committed) {
+      await remove(ref(db, `rooms/${roomCode}`)).catch(() => {});
+      throw new RoomActionError(abortMsg || 'Could not accept challenge.');
+    }
+
+    await syncRoomPlayerPresence(roomCode, 'X', toUid, toName, {
+      isWaitingHost: true,
+      isRandomWaiting: false,
+    });
+
+    // Schedule request cleanup after sender has had plenty of time to read & join
+    window.setTimeout(() => {
+      void remove(reqRef).catch(() => {});
+    }, 15_000);
+
+    return { roomCode, role: 'X', mode: 'private' };
+  } catch (err) {
+    console.error('[acceptMatchRequest] Error:', err);
+    if (err instanceof RoomActionError) throw err;
+    throw new RoomActionError(formatFirebaseError(err));
+  }
+}
+
+export async function removeMatchRequest(toUid: string, reqId: string): Promise<void> {
+  const reqRef = ref(db, `matchRequests/${toUid}/${reqId}`);
+  await onDisconnect(reqRef).cancel().catch(() => {});
+  await remove(reqRef).catch(() => {});
+}
+

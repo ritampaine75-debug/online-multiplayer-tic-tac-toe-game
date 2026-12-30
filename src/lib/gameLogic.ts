@@ -2,8 +2,64 @@ import { CellValue, PlayerSymbol, RoomPlayer, WinResult } from '../types/game';
 
 export const EMPTY_BOARD = '---------';
 export const MATCHMAKING_STALE_MS = 60_000;
+export const MATCH_REQUEST_TTL_MS = 60_000;
 export const PRESENCE_STALE_MS = 48_000;
 export const HEARTBEAT_INTERVAL_MS = 18_000;
+
+export function buildInviteUrl(roomCode: string): string {
+  if (typeof window === 'undefined') return `?room=${roomCode}`;
+  return `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+}
+
+export function getRoundGameId(room: {
+  code: string;
+  createdAt: number;
+  scores?: { X?: number; O?: number; draws?: number };
+}): string {
+  const totalRounds =
+    (room.scores?.X ?? 0) + (room.scores?.O ?? 0) + (room.scores?.draws ?? 0);
+  return `${room.code}_r${totalRounds}_${room.createdAt}`;
+}
+
+export function parseInviteRoomFromSearch(search: string): string | null {
+  try {
+    const params = new URLSearchParams(search);
+    const raw = params.get('room');
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    return /^[0-9]{4}$/.test(trimmed) ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rankLeaderboardEntries(
+  rawMap: Record<string, { name: string; wins: number; losses: number; draws: number; updatedAt: number; lastGameId: string }> | null
+): Array<{ uid: string; rank: number; name: string; wins: number; losses: number; draws: number; updatedAt: number; lastGameId: string }> {
+  if (!rawMap) return [];
+  const entries = Object.entries(rawMap)
+    .filter(([, rec]) => rec && typeof rec.name === 'string' && typeof rec.wins === 'number')
+    .map(([uid, rec]) => ({
+      uid,
+      name: rec.name,
+      wins: Number(rec.wins) || 0,
+      losses: Number(rec.losses) || 0,
+      draws: Number(rec.draws) || 0,
+      updatedAt: Number(rec.updatedAt) || 0,
+      lastGameId: typeof rec.lastGameId === 'string' ? rec.lastGameId : '',
+    }))
+    .sort((a, b) => {
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      if (a.losses !== b.losses) return a.losses - b.losses;
+      if (b.draws !== a.draws) return b.draws - a.draws;
+      return a.name.localeCompare(b.name);
+    });
+
+  return entries.map((entry, idx) => ({
+    ...entry,
+    rank: idx + 1,
+  }));
+}
 
 export const WINNING_LINES: ReadonlyArray<[number, number, number]> = [
   [0, 1, 2],
