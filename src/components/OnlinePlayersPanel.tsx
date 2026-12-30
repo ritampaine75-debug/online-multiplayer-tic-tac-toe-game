@@ -26,7 +26,7 @@ export const OnlinePlayersPanel: React.FC<OnlinePlayersPanelProps> = memo(
     return (
       <section
         aria-label="Online players"
-        className="glass-panel rounded-3xl p-5 sm:p-6 flex flex-col gap-4"
+        className="glass-panel rounded-3xl p-5 sm:p-6 flex flex-col gap-4 w-full min-w-0 overflow-hidden"
       >
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-[var(--font-display)] text-lg sm:text-xl font-bold text-white flex items-center gap-2.5">
@@ -80,7 +80,7 @@ export const OnlinePlayersPanel: React.FC<OnlinePlayersPanelProps> = memo(
                     onClick={() => onChallenge(player)}
                     disabled={disabled}
                     aria-label={`Challenge ${player.name}`}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-cyan-400/15 border border-cyan-300/35 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/25 hover:text-white active:scale-[0.97] transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+                    className="min-h-[44px] px-3.5 rounded-xl bg-cyan-400/15 border border-cyan-300/35 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/25 hover:text-white active:scale-[0.97] transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
                   >
                     {isSending ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />

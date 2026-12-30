@@ -109,7 +109,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
         {/* Left column: Hero intro + current player identity */}
-        <section className="lg:col-span-6 space-y-6 animate-panel-enter">
+        <section className="lg:col-span-6 min-w-0 space-y-6 animate-panel-enter">
           <div className="inline-flex items-center gap-3">
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -169,7 +169,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
 
         {/* Right column: Mode action cards */}
-        <section className="lg:col-span-6 space-y-4 animate-panel-enter">
+        <section className="lg:col-span-6 min-w-0 space-y-4 animate-panel-enter">
           {displayedError && (
             <div
               role="alert"
@@ -299,7 +299,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Bottom 2-column live panels: Online players & Leaderboard */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-panel-enter">
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 min-w-0">
           <OnlinePlayersPanel
             players={onlinePlayers}
             canSendRequest={isConnected && !isBusy}
@@ -307,7 +307,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onChallenge={onChallengePlayer}
           />
         </div>
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 min-w-0">
           <LeaderboardPanel
             entries={leaderboardEntries}
             myUid={myUid}

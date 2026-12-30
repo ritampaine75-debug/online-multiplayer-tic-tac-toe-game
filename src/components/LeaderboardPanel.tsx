@@ -76,7 +76,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = memo(
     return (
       <section
         aria-label="Leaderboard"
-        className="glass-panel rounded-3xl p-5 sm:p-6 flex flex-col gap-4"
+        className="glass-panel rounded-3xl p-5 sm:p-6 flex flex-col gap-4 w-full min-w-0 overflow-hidden"
       >
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-[var(--font-display)] text-lg sm:text-xl font-bold text-white flex items-center gap-2.5">

@@ -16,12 +16,16 @@ export const IncomingRequestModal: React.FC<IncomingRequestModalProps> = memo(
 
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4"
         role="dialog"
         aria-modal="true"
         aria-label={`Incoming match request from ${request.fromName}`}
       >
-        <div className="glass-panel w-full max-w-sm rounded-3xl p-6 text-center animate-panel-enter">
+        <div
+          className="absolute inset-0 bg-slate-950/72 backdrop-blur-sm"
+          aria-hidden="true"
+        />
+        <div className="relative z-10 dialog-surface w-full max-w-sm rounded-3xl p-6 text-center animate-dialog-enter">
           <div
             className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-cyan-400/15 border border-cyan-300/35 flex items-center justify-center text-cyan-300"
             aria-hidden="true"

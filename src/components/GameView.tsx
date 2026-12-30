@@ -493,15 +493,19 @@ export const GameView: React.FC<GameViewProps> = memo(({
           </svg>
         )}
 
-        {/* End-of-game frosted overlay (lets the winning line shine through behind it) */}
+        {/* End-of-game overlay (backdrop blur strictly on sibling scrim, card crisp & opaque) */}
         {isFinished && !opponentLeft && showOverlay && !overlayDismissed && (
           <div
             role="dialog"
             aria-modal="false"
             aria-label={resultHeadline}
-            className="absolute inset-0 rounded-[28px] bg-slate-950/50 backdrop-blur-[3px] flex items-center justify-center p-4 animate-panel-enter"
+            className="absolute inset-0 rounded-[28px] flex items-center justify-center p-4 overflow-hidden"
           >
-            <div className="glass-panel w-full max-w-[300px] rounded-3xl p-5 sm:p-6 text-center bg-slate-900/75 border-white/20">
+            <div
+              className="absolute inset-0 bg-slate-950/48 backdrop-blur-[2px]"
+              aria-hidden="true"
+            />
+            <div className="relative z-10 dialog-surface w-full max-w-[300px] rounded-3xl p-5 sm:p-6 text-center animate-dialog-enter">
               <h2 className={`font-[var(--font-display)] text-3xl font-extrabold tracking-tight ${resultTone}`}>
                 {resultHeadline}
               </h2>
@@ -592,12 +596,17 @@ export const GameView: React.FC<GameViewProps> = memo(({
       {/* Leave room confirmation modal for active games */}
       {confirmLeaveOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Leave active game"
         >
-          <div className="glass-panel w-full max-w-sm rounded-3xl p-6 text-center animate-panel-enter">
+          <div
+            className="absolute inset-0 bg-slate-950/72 backdrop-blur-sm"
+            aria-hidden="true"
+            onClick={() => setConfirmLeaveOpen(false)}
+          />
+          <div className="relative z-10 dialog-surface w-full max-w-sm rounded-3xl p-6 text-center animate-dialog-enter">
             <h3 className="font-[var(--font-display)] text-xl font-bold text-white">
               Leave this match?
             </h3>

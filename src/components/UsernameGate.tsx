@@ -36,7 +36,11 @@ export const UsernameGate: React.FC<UsernameGateProps> = ({
   };
 
   const formContent = (
-    <div className="glass-panel w-full max-w-md rounded-3xl p-6 sm:p-8 animate-panel-enter">
+    <div
+      className={`w-full max-w-md rounded-3xl p-6 sm:p-8 ${
+        mode === 'edit' ? 'relative z-10 dialog-surface animate-dialog-enter' : 'glass-panel animate-panel-enter'
+      }`}
+    >
       <div className="flex items-start justify-between gap-4 mb-6">
         <div>
           <div className="flex items-center gap-2.5 mb-4" aria-hidden="true">
@@ -123,11 +127,16 @@ export const UsernameGate: React.FC<UsernameGateProps> = ({
   if (mode === 'edit') {
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4"
         role="dialog"
         aria-modal="true"
         aria-label="Edit player name"
       >
+        <div
+          className="absolute inset-0 bg-slate-950/72 backdrop-blur-sm"
+          aria-hidden="true"
+          onClick={onCancel}
+        />
         {formContent}
       </div>
     );
