@@ -3,11 +3,50 @@ export type CellValue = '-' | PlayerSymbol;
 export type RoomMode = 'private' | 'random';
 export type RoomStatus = 'waiting' | 'playing' | 'finished';
 export type WinnerValue = PlayerSymbol | 'draw' | null;
+export type PresenceStatus = 'lobby' | 'searching' | 'in-game';
 
 export interface PresenceRecord {
+  uid?: string;
   name: string;
   online: boolean;
   lastSeen: number;
+  status?: PresenceStatus;
+}
+
+export interface OnlinePlayerEntry {
+  uid: string;
+  name: string;
+  online: boolean;
+  lastSeen: number;
+  status: PresenceStatus;
+}
+
+export interface LeaderboardRecord {
+  name: string;
+  wins: number;
+  losses: number;
+  draws: number;
+  updatedAt: number;
+  lastGameId: string;
+}
+
+export interface RankedLeaderboardEntry extends LeaderboardRecord {
+  uid: string;
+  rank: number;
+}
+
+export type MatchRequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+
+export interface MatchRequest {
+  id: string;
+  fromUid: string;
+  fromName: string;
+  toUid: string;
+  toName: string;
+  status: MatchRequestStatus;
+  roomCode?: string | null;
+  createdAt: number;
+  expiresAt: number;
 }
 
 export interface RoomPlayer {
