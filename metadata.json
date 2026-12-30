@@ -1,0 +1,6 @@
+{
+  "name": "XO Live",
+  "description": "Online multiplayer Tic Tac Toe with frosted-glass aesthetics, real-time matchmaking, private room codes, live presence, and synthesized WebAudio sound effects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
