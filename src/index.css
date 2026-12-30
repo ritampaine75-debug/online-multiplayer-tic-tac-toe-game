@@ -1,0 +1,258 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  min-height: 100dvh;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: radial-gradient(circle at 18% 12%, #131c3d 0%, #090d1f 42%, #050712 100%);
+  background-attachment: fixed;
+  overflow-x: hidden;
+}
+
+/* Ambient glowing orbs behind frosted-glass panels */
+.orb {
+  position: fixed;
+  border-radius: 9999px;
+  pointer-events: none;
+  filter: blur(90px);
+  will-change: transform, opacity;
+  z-index: 0;
+}
+
+.orb-cyan {
+  width: min(52vw, 520px);
+  height: min(52vw, 520px);
+  top: -12%;
+  left: -10%;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.24) 0%, rgba(14, 165, 233, 0.08) 55%, transparent 72%);
+  animation: orbFloatA 18s ease-in-out infinite alternate;
+}
+
+.orb-rose {
+  width: min(54vw, 540px);
+  height: min(54vw, 540px);
+  bottom: -16%;
+  right: -10%;
+  background: radial-gradient(circle, rgba(251, 113, 133, 0.22) 0%, rgba(244, 63, 94, 0.08) 55%, transparent 72%);
+  animation: orbFloatB 22s ease-in-out infinite alternate;
+}
+
+.orb-indigo {
+  width: min(44vw, 440px);
+  height: min(44vw, 440px);
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.16) 0%, rgba(79, 70, 229, 0.04) 60%, transparent 74%);
+  animation: orbFloatC 26s ease-in-out infinite alternate;
+}
+
+@keyframes orbFloatA {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(6vw, 5vh, 0) scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes orbFloatB {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.05);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate3d(-5vw, -6vh, 0) scale(0.96);
+    opacity: 1;
+  }
+}
+
+@keyframes orbFloatC {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.95);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(-44%, -54%, 0) scale(1.12);
+    opacity: 0.9;
+  }
+}
+
+/* Subtle glass panel surface helpers */
+.glass-panel {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.03) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    0 24px 60px -20px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.glass-tile {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.025) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Neon SVG glyph glow filters */
+.glow-x {
+  filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.65)) drop-shadow(0 0 22px rgba(34, 211, 238, 0.35));
+}
+
+.glow-o {
+  filter: drop-shadow(0 0 10px rgba(251, 113, 133, 0.65)) drop-shadow(0 0 22px rgba(251, 113, 133, 0.35));
+}
+
+.glow-x-soft {
+  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.45));
+}
+
+.glow-o-soft {
+  filter: drop-shadow(0 0 6px rgba(251, 113, 133, 0.45));
+}
+
+/* Pop + draw animations for marks and overlays */
+@keyframes markPop {
+  0% {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes strokeDraw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes winLineDraw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0.4;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes panelEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes radarSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes radarPulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.animate-mark-pop {
+  animation: markPop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-stroke-draw {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: strokeDraw 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-stroke-draw-delay {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: strokeDraw 240ms cubic-bezier(0.16, 1, 0.3, 1) 70ms forwards;
+}
+
+.animate-win-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: winLineDraw 420ms cubic-bezier(0.16, 1, 0.3, 1) 120ms forwards;
+}
+
+.animate-panel-enter {
+  animation: panelEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-radar-spin {
+  animation: radarSpin 2.6s linear infinite;
+}
+
+.animate-radar-pulse {
+  animation: radarPulse 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-radar-pulse-delay {
+  animation: radarPulse 2s cubic-bezier(0.16, 1, 0.3, 1) 0.9s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb,
+  .animate-mark-pop,
+  .animate-stroke-draw,
+  .animate-stroke-draw-delay,
+  .animate-win-line,
+  .animate-panel-enter,
+  .animate-radar-spin,
+  .animate-radar-pulse,
+  .animate-radar-pulse-delay {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .orb-indigo {
+    transform: translate(-50%, -50%) !important;
+  }
+}
