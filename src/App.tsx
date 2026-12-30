@@ -4,11 +4,11 @@ import { onValue, ref } from 'firebase/database';
 import { Loader2, RefreshCw, WifiOff } from 'lucide-react';
 import { auth, db } from './lib/firebase';
 import {
+  filterOnlinePlayers,
   formatFirebaseError,
   getRoundGameId,
   HEARTBEAT_INTERVAL_MS,
   parseInviteRoomFromSearch,
-  PRESENCE_STALE_MS,
   rankLeaderboardEntries,
 } from './lib/gameLogic';
 import {
@@ -115,12 +115,19 @@ export default function App() {
 
   const getServerNow = useCallback(() => Date.now() + serverOffsetRef.current, []);
 
-  const myPresenceStatus: PresenceStatus =
-    screen === 'game'
-      ? 'in-game'
-      : screen === 'matchmaking' || screen === 'waiting_room'
-      ? 'searching'
-      : 'lobby';
+  const isActivePlaying =
+    screen === 'game' &&
+    roomData?.status === 'playing' &&
+    Boolean(roomData?.players?.X && roomData?.players?.O);
+
+  const myPresenceStatus: PresenceStatus = isActivePlaying
+    ? 'in-game'
+    : screen === 'matchmaking' ||
+      screen === 'waiting_room' ||
+      Boolean(outgoingRequest) ||
+      Boolean(sendingRequestToUid)
+    ? 'searching'
+    : 'lobby';
 
   // Detect invalid ?room= query param on mount and clean it immediately
   useEffect(() => {
@@ -228,18 +235,17 @@ export default function App() {
     !joiningInviteCode &&
     !editingUsername;
 
-  // Periodic clock tick: 1s during active challenge countdown, 5s on home/game for presence freshness
+  // Periodic clock tick: 1s during active challenge countdown, 10s otherwise to sweep stale presence
   useEffect(() => {
     const hasCountdown = Boolean(outgoingRequest || shouldShowIncomingModal);
-    if (!hasCountdown && screen !== 'game' && screen !== 'home') return;
 
     setClockTick(Date.now());
-    const intervalMs = hasCountdown ? 1000 : 5000;
+    const intervalMs = hasCountdown ? 1000 : 10_000;
     const timer = window.setInterval(() => {
       setClockTick(Date.now());
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [screen, outgoingRequest, shouldShowIncomingModal]);
+  }, [outgoingRequest, shouldShowIncomingModal]);
 
   // Sync presence/{uid} (with uid & status) whenever connected, authenticated, username or status changes
   useEffect(() => {
@@ -286,33 +292,10 @@ export default function App() {
     return () => unsub();
   }, [uid]);
 
-  const onlinePlayers: OnlinePlayerEntry[] = useMemo(() => {
-    if (!rawPresenceMap || !uid) return [];
-    const list: OnlinePlayerEntry[] = [];
-    for (const [playerUid, rec] of Object.entries(rawPresenceMap)) {
-      if (!rec || playerUid === uid) continue;
-      if (!rec.online) continue;
-      if (typeof rec.lastSeen !== 'number' || serverNow - rec.lastSeen >= PRESENCE_STALE_MS) {
-        continue;
-      }
-      if (!rec.name || typeof rec.name !== 'string') continue;
-      const status: PresenceStatus =
-        rec.status === 'in-game' || rec.status === 'searching' ? rec.status : 'lobby';
-      list.push({
-        uid: playerUid,
-        name: rec.name,
-        online: true,
-        lastSeen: rec.lastSeen,
-        status,
-      });
-    }
-    const order: Record<PresenceStatus, number> = { lobby: 0, searching: 1, 'in-game': 2 };
-    list.sort((a, b) => {
-      if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
-      return a.name.localeCompare(b.name);
-    });
-    return list;
-  }, [rawPresenceMap, uid, serverNow]);
+  const onlinePlayers: OnlinePlayerEntry[] = useMemo(
+    () => filterOnlinePlayers(rawPresenceMap, uid, serverNow),
+    [rawPresenceMap, uid, serverNow]
+  );
 
   // Live subscription: Leaderboard
   useEffect(() => {
@@ -537,6 +520,7 @@ export default function App() {
           setAcceptedOpponentName(null);
           prevRoomRef.current = null;
           setScreen('home');
+          void updatePresenceHeartbeat(uid, username, 'lobby').catch(() => {});
           if (!wasIntentional) {
             setHomeError('This room was closed or is no longer available.');
           }
@@ -837,6 +821,9 @@ export default function App() {
   const handleCancelWaiting = useCallback(async () => {
     if (!uid || !activeSession) {
       setScreen('home');
+      if (uid && username) {
+        void updatePresenceHeartbeat(uid, username, 'lobby').catch(() => {});
+      }
       return;
     }
     sound.play('tap');
@@ -856,8 +843,11 @@ export default function App() {
       setAcceptedOpponentName(null);
       prevRoomRef.current = null;
       setScreen('home');
+      if (username) {
+        void updatePresenceHeartbeat(uid, username, 'lobby').catch(() => {});
+      }
     }
-  }, [uid, activeSession]);
+  }, [uid, username, activeSession]);
 
   const handleMakeMove = useCallback(
     (index: number) => {
@@ -899,6 +889,9 @@ export default function App() {
     const session = sessionRef.current;
     if (!uid || !session) {
       setScreen('home');
+      if (uid && username) {
+        void updatePresenceHeartbeat(uid, username, 'lobby').catch(() => {});
+      }
       return;
     }
     sound.play('tap');
@@ -914,8 +907,11 @@ export default function App() {
       setGameError(null);
       setLastOpponentName('');
       setScreen('home');
+      if (username) {
+        void updatePresenceHeartbeat(uid, username, 'lobby').catch(() => {});
+      }
     });
-  }, [uid]);
+  }, [uid, username]);
 
   const handleClearGameError = useCallback(() => setGameError(null), []);
   const handleClearHomeError = useCallback(() => setHomeError(null), []);
